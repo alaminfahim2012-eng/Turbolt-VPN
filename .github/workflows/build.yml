@@ -1,0 +1,50 @@
+
+name: Build Turbolt VPN APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Get this repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Android NDK, CMake and SDK 37
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "ndk;29.0.14206865" "cmake;3.22.1" "platforms;android-37"
+
+      - name: Download OpenVPN engine
+        run: |
+          git clone --recurse-submodules https://github.com/schwabe/ics-openvpn.git
+          cd ics-openvpn
+          git checkout 660901c
+          git submodule update --init --recursive
+
+      - name: Add Turbolt VPN files
+        run: |
+          unzip -o Turbolt_VPN_files.zip -d ics-openvpn
+          cd ics-openvpn
+          python3 patch_turbolt.py
+
+      - name: Build APK
+        working-directory: ics-openvpn
+        run: ./gradlew :main:assembleYourvpnOvpn2Debug --no-daemon --stacktrace
+
+      - name: Save APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Turbolt-VPN-APK
+          path: ics-openvpn/main/build/outputs/apk/yourvpnOvpn2/debug/*.apk
